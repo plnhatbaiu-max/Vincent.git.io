@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+<template id="__bundler_thumbnail" data-bg-color="#ffffff">
+  <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+    <!-- Background -->
+    <rect width="1200" height="800" fill="#ffffff"/>
+    <!-- Name text silhouette -->
+    <text x="60" y="280" font-family="sans-serif" font-weight="900" font-size="200" fill="none" stroke="#0a0a0a" stroke-width="6" opacity="0.15">NHAT</text>
+    <text x="560" y="280" font-family="sans-serif" font-weight="900" font-size="200" fill="#0a0a0a" opacity="0.12">PHAN</text>
+    <!-- Portrait silhouette -->
+    <ellipse cx="600" cy="260" rx="80" ry="90" fill="#0a0a0a" opacity="0.1"/>
+    <rect x="540" y="340" width="120" height="160" rx="12" fill="#0a0a0a" opacity="0.08"/>
+    <!-- Red accent bar -->
+    <rect x="60" y="720" width="180" height="6" rx="3" fill="#CC1515"/>
+    <!-- Bio lines -->
+    <rect x="60" y="640" width="300" height="12" rx="6" fill="#0a0a0a" opacity="0.12"/>
+    <rect x="60" y="662" width="240" height="10" rx="5" fill="#0a0a0a" opacity="0.08"/>
+    <rect x="60" y="682" width="270" height="10" rx="5" fill="#0a0a0a" opacity="0.08"/>
+    <!-- Social pills -->
+    <rect x="860" y="640" width="280" height="36" rx="18" fill="none" stroke="#0a0a0a" stroke-width="2" opacity="0.15"/>
+    <rect x="860" y="686" width="280" height="36" rx="18" fill="none" stroke="#0a0a0a" stroke-width="2" opacity="0.15"/>
+    <rect x="860" y="732" width="280" height="36" rx="18" fill="none" stroke="#0a0a0a" stroke-width="2" opacity="0.15"/>
+  </svg>
+</template>
+<script>
+// ── Video lightbox ──────────────────────────────────────────────
+function openVidLightbox(id, start) {
+  var s = start || '0';
+  var overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;';
+
+  // Close on backdrop click
+  overlay.addEventListener('click', function(e){ if(e.target===overlay) document.body.removeChild(overlay); });
+
+  // Close button
+  var closeBtn = document.createElement('button');
+  closeBtn.textContent = '✕';
+  closeBtn.style.cssText = 'position:absolute;top:20px;right:28px;background:rgba(255,255,255,0.12);border:none;color:#fff;font-size:20px;width:40px;height:40px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;';
+  closeBtn.onclick = function(){ document.body.removeChild(overlay); };
+
+  // Video wrapper
+  var wrap = document.createElement('div');
+  wrap.style.cssText = 'position:relative;width:min(92vw,1200px);aspect-ratio:16/9;background:#111;border-radius:10px;overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,0.8);';
+
+  var iframe = document.createElement('iframe');
+  iframe.src = 'https://www.youtube.com/embed/' + id + '?autoplay=1&start=' + s + '&rel=0&modestbranding=1&color=white';
+  iframe.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  iframe.allowFullscreen = true;
+  iframe.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
+  wrap.appendChild(iframe);
+
+  // Fallback / direct link always visible below
+  var link = document.createElement('a');
+  link.href = 'https://www.youtube.com/watch?v=' + id + (s!=='0' ? '&t='+s+'s' : '');
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.style.cssText = 'color:rgba(255,255,255,0.7);font-family:"JetBrains Mono",monospace;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,0.2);padding:10px 22px;border-radius:100px;transition:background 0.18s;';
+  link.textContent = '▶  If video won\'t play — Watch on YouTube ↗';
+  link.onmouseover = function(){ link.style.background='rgba(255,255,255,0.1)'; };
+  link.onmouseout  = function(){ link.style.background='transparent'; };
+
+  overlay.appendChild(closeBtn);
+  overlay.appendChild(wrap);
+  overlay.appendChild(link);
+  document.body.appendChild(overlay);
+
+  // ESC to close
+  function onKey(e){ if(e.key==='Escape' && document.body.contains(overlay)){ document.body.removeChild(overlay); document.removeEventListener('keydown',onKey); } }
+  document.addEventListener('keydown', onKey);
+}
+
+// Attach handler to every [data-vid] element (including React-rendered ones)
+function attachVidClick(el) {
+  if (el.__vidAttached) return;
+  el.__vidAttached = true;
+  el.style.cursor = 'pointer';
+  el.addEventListener('click', function(e){
+    e.stopPropagation();
+    var id    = el.getAttribute('data-vid');
+    var start = el.getAttribute('data-start') || '0';
+    if (id) openVidLightbox(id, start);
+  });
+}
+var PLAY_ICON  = '<polygon points="5,3 19,12 5,21" fill="#ffffff"></polygon>';
+var PAUSE_ICON = '<rect x="5" y="3" width="4" height="18" fill="#ffffff"></rect><rect x="15" y="3" width="4" height="18" fill="#ffffff"></rect>';
+
+function attachLocalVid(container) {
+  if (container.__localVidAttached) return;
+  container.__localVidAttached = true;
+  container.style.cursor = 'pointer';
+
+  var poster  = container.querySelector('.vid-poster');
+  var overlay = container.querySelector('.vid-overlay');
+  var playBtn = container.querySelector('.vid-play-btn');
+  var video   = container.querySelector('.vid-player');
+  if (!video || !playBtn) return;
+
+  var btnSvg = playBtn.querySelector('div svg');
+
+  function setIcon(isPaused) {
+    if (btnSvg) btnSvg.innerHTML = isPaused ? PLAY_ICON : PAUSE_ICON;
+  }
+
+  // Show/hide play button on hover while playing
+  var innerCircle = playBtn ? playBtn.querySelector('div') : null;
+  container.addEventListener('mouseenter', function() {
+    if (!video.paused && innerCircle) { innerCircle.style.opacity = '1'; }
+  });
+  container.addEventListener('mouseleave', function() {
+    if (!video.paused && innerCircle) { innerCircle.style.opacity = '0'; }
+  });
+
+  container.addEventListener('click', function() {
+    // First click: reveal video
+    if (video.style.display === 'none') {
+      if (poster)  poster.style.display  = 'none';
+      if (overlay) overlay.style.display = 'none';
+      video.style.display = 'block';
+      if (innerCircle) { innerCircle.style.animation = 'none'; innerCircle.style.opacity = '0'; }
+      setIcon(false);
+      video.play();
+      return;
+    }
+    // Toggle play / pause
+    if (video.paused) {
+      video.play();
+      if (innerCircle) innerCircle.style.opacity = '0';
+      setIcon(false);
+    } else {
+      video.pause();
+      if (innerCircle) innerCircle.style.opacity = '1';
+      setIcon(true);
+    }
+  });
+
+  // When video ends, show play button again
+  video.addEventListener('ended', function() {
+    if (innerCircle) innerCircle.style.opacity = '1';
+    setIcon(true);
+  });
+}
+
+function scanVids() {
+  document.querySelectorAll('[data-vid]').forEach(attachVidClick);
+  document.querySelectorAll('.vid-play-btn').forEach(function(btn) {
+    var container = btn.closest('[style*="aspect-ratio"]') || btn.parentElement;
+    attachLocalVid(container);
+  });
+}
+document.addEventListener('DOMContentLoaded', function() {
+  scanVids();
+  new MutationObserver(scanVids).observe(document.body, { childList: true, subtree: true });
+});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+  *{ box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  body{ margin:0; background:#ffffff; }
+  ::selection{ background:#CC1515; color:#F2EDE3; }
+  @keyframes fadeInUp { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes wordReveal { from { opacity:0; transform:translateY(32px) skewY(2deg); clip-path:inset(0 0 100% 0); } to { opacity:1; transform:translateY(0) skewY(0deg); clip-path:inset(0 0 0% 0); } }
+  .word { display:inline-block; animation:wordReveal 0.65s cubic-bezier(0.22,1,0.36,1) both; }
+  .grad-text { background:linear-gradient(135deg, #B23627 0%, #E8643F 60%, #BE7430 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  @keyframes playPulse { 0%,100%{ transform:scale(1); box-shadow:0 0 0 0 rgba(204,21,21,0.5); } 60%{ transform:scale(1.1); box-shadow:0 0 0 10px rgba(204,21,21,0); } }
+  @keyframes marquee { 0%{ transform:translateX(0); } 100%{ transform:translateX(-50%); } }
+  .hero-outline { -webkit-text-stroke: 3px #0a0a0a; color: transparent; }
+  .exp-row:hover .exp-thumb { opacity:1; transform:rotate(-4deg) scale(1.04); }
+  .exp-row { cursor:default; }
+</style>
+</helmet>
+
+<div style="background:#ffffff; color:#0a0a0a; font-family:'Kanit',sans-serif; -webkit-font-smoothing:antialiased; overflow-x:hidden;">
+
+  <!-- ============ TOP BAR ============ -->
+  <header style="position:sticky; top:0; z-index:50; display:flex; align-items:center; justify-content:space-between; padding:16px clamp(20px,5vw,72px); background:rgba(255,255,255,0.88); backdrop-filter:saturate(180%) blur(20px); border-bottom:1px solid rgba(10,10,10,0.08);">
+    <div style="display:flex; align-items:center; gap:10px;">
+      <div style="width:9px; height:9px; border-radius:50%; background:#22c55e; box-shadow:0 0 8px rgba(34,197,94,0.7);"></div>
+      <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#666; letter-spacing:0.02em;">Open to new projects</span>
+    </div>
+    <nav style="display:flex; gap:clamp(12px,2vw,28px); align-items:center;">
+      <a href="#work" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#888; text-decoration:none; letter-spacing:0.02em;" style-hover="color:#0a0a0a;">Work</a>
+      <a href="#expertise" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#888; text-decoration:none; letter-spacing:0.02em;" style-hover="color:#0a0a0a;">Expertise</a>
+      <a href="#experience" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#888; text-decoration:none; letter-spacing:0.02em;" style-hover="color:#0a0a0a;">Experience</a>
+      <a href="#contact" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#888; text-decoration:none; letter-spacing:0.02em;" style-hover="color:#0a0a0a;">Contact</a>
+      <a href="mailto:2510214039@stu.pku.edu.cn" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#ffffff; background:#0a0a0a; padding:10px 22px; border-radius:100px; text-decoration:none; letter-spacing:0.02em; display:flex; align-items:center; gap:6px;" style-hover="background:#333;">Let's Talk <span>↗</span></a>
+    </nav>
+  </header>
+
+  <!-- ============ HERO ============ -->
+  
+
+  <!-- ============ STATS BAND ============ -->
+  
+
+  <!-- ============ CORE EXPERTISE ============ -->
+  <section id="top" style="position:relative; background:#ffffff; overflow:hidden; height:clamp(500px,72vh,760px);">
+
+    <!-- LAYER 1 (bottom): Portrait — starts at top, natural proportions, no cropping -->
+    <div style="position:absolute; left:50%; top:0; transform:translateX(-50%); z-index:1; pointer-events:none;">
+      
+    <img src="assets/portrait.jpg" alt="Vincent Phan" style="width: 580px; height: 776px; display: block; filter: contrast(1.1) brightness(1.02); mix-blend-mode: multiply"></div>
+
+    <!-- LAYER 2: Name text IN FRONT of portrait — single horizontal line -->
+    <div style="position:absolute; top:clamp(14px,2.8vh,36px); left:clamp(14px,2.8vw,44px); z-index:2; white-space:nowrap; line-height:1; pointer-events:none;">
+      <span class="hero-outline word" style="font-family: 'Kanit',sans-serif; font-weight: 900; font-size: clamp(60px,12vw,170px); letter-spacing: -0.03em; animation-delay: 0.06s">NHAT</span><span class="word" style="font-family: 'Kanit',sans-serif; font-weight: 900; font-size: clamp(66px,12.5vw,186px); letter-spacing: -0.03em; color: #0a0a0a; animation-delay: 0.18s; width: 100%; height: 100%">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; PHAN</span>
+    </div>
+
+    <!-- LAYER 3 (top): Bio left + Social right -->
+    <div style="position:absolute; left:0; right:0; bottom:0; z-index:3; display:grid; grid-template-columns:1fr auto; gap:clamp(16px,3vw,40px); padding:0 clamp(14px,2.8vw,44px) clamp(20px,3.5vh,36px); align-items:end;">
+
+      <!-- Left: bio + CTA -->
+      <div style="display:flex; flex-direction:column; gap:12px; max-width:340px;">
+        <h1 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(16px,1.3vw,20px); margin:0; color:#0a0a0a; letter-spacing:-0.01em;">Brand Strategist · Content Architect · AI Builder</h1>
+        <p style="font-size:clamp(13px,0.9vw,15px); line-height:1.68; color:#555555; margin:0;">A strategist passionate about building greater things through creativity and cultural integration</p>
+        <a href="#contact" style="display:inline-flex; align-items:center; gap:8px; background:#0a0a0a; color:#ffffff; font-family:'JetBrains Mono',monospace; font-size:12px; padding:12px 22px; border-radius:100px; text-decoration:none; width:fit-content; letter-spacing:0.02em; transition:background 0.2s;" style-hover="background:#333;">Let's collaborate <span>↗</span></a>
+      </div>
+
+      <!-- Right: social pills -->
+      <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;">
+        <a href="https://www.tiktok.com/@binpian266" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 18px; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em; background:#ffffff; min-width:160px; transition:background 0.18s;" style-hover="background:#f5f5f5;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="#0a0a0a"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.82a8.17 8.17 0 0 0 4.78 1.52V6.89a4.85 4.85 0 0 1-1.01-.2z"></path></svg><span>TikTok</span><span style="opacity:0.4;">↗</span>
+        </a>
+        <a href="https://linkedin.com/in/pinhat" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 18px; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em; background:#ffffff; min-width:160px; transition:background 0.18s;" style-hover="background:#f5f5f5;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="#0a0a0a"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg><span>LinkedIn</span><span style="opacity:0.4;">↗</span>
+        </a>
+        <a href="mailto:2510214039@stu.pku.edu.cn" style="display:inline-flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 18px; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em; background:#ffffff; min-width:160px; transition:background 0.18s;" style-hover="background:#f5f5f5;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg><span>Email</span><span style="opacity:0.4;">↗</span>
+        </a>
+        <a href="tel:+8618318721254" style="display:inline-flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 18px; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em; background:#ffffff; min-width:160px; transition:background 0.18s;" style-hover="background:#f5f5f5;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.27h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.83a16 16 0 0 0 5.94 5.94l1.62-1.62a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path></svg><span>+86 183 1872 1254</span><span style="opacity:0.4;">↗</span>
+        </a>
+      </div>
+
+    </div>
+  </section><section style="background:#0a0a0a; color:#ffffff; padding:clamp(40px,5vw,72px) clamp(20px,5vw,72px);">
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(20px,4vw,56px);">
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(48px,6vw,88px); line-height:0.9; color:#CC1515;">4+</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:rgba(255,255,255,0.5);">Years of experience in marketing</span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px; border-left:1px solid rgba(255,255,255,0.12); padding-left:clamp(20px,4vw,56px);">
+        <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(48px,6vw,88px); line-height:0.9; color:#ffffff;">Master's<span style="color:#CC1515;">+</span></span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:rgba(255,255,255,0.5);">Peking University</span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px; border-left:1px solid rgba(255,255,255,0.12); padding-left:clamp(20px,4vw,56px);">
+        <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(48px,6vw,88px); line-height:0.9; color:#ffffff;">4.0</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:rgba(255,255,255,0.5);">Undergraduate GPA · First Class</span>
+      </div>
+    </div>
+  </section><section id="expertise" style="position:relative; overflow:hidden; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px); background:#ffffff;">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">EXPERTISE</div>
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#0a0a0a; margin:0 0 clamp(36px,4vw,56px);">/EXPERTISE</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:clamp(16px,2vw,28px);">
+      <div style="background:#f5f5f5; border:1px solid rgba(10,10,10,0.08); border-radius:8px; padding:clamp(24px,3vw,38px);" style-hover="border-color:rgba(204,21,21,0.5); box-shadow:0 18px 40px -28px rgba(10,10,10,0.28);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+          <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(34px,3.4vw,48px); color:#CC1515; line-height:1;">01</span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:18px; color:#0a0a0a;">→</span>
+        </div>
+        <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0 0 16px; letter-spacing:-0.01em;">Brand Strategy</h3>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;">
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Market entry and brand positioning</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Consumer insight analysis &amp; research</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Integrated communications planning</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Cross-market implementation</li>
+        </ul>
+      </div>
+
+      <div style="background:#f5f5f5; border:1px solid rgba(10,10,10,0.08); border-radius:8px; padding:clamp(24px,3vw,38px);" style-hover="border-color:rgba(204,21,21,0.5); box-shadow:0 18px 40px -28px rgba(10,10,10,0.28);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+          <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(34px,3.4vw,48px); color:#CC1515; line-height:1;">02</span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:18px; color:#0a0a0a;">→</span>
+        </div>
+        <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0 0 16px; letter-spacing:-0.01em;">Content &amp; Creative</h3>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;">
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Multi-market communications</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Editorial guidelines and content systems</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Viral video and social-first storytelling</li>
+        </ul>
+      </div>
+
+      <div style="background:#f5f5f5; border:1px solid rgba(10,10,10,0.08); border-radius:8px; padding:clamp(24px,3vw,38px);" style-hover="border-color:rgba(204,21,21,0.5); box-shadow:0 18px 40px -28px rgba(10,10,10,0.28);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+          <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(34px,3.4vw,48px); color:#CC1515; line-height:1;">03</span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:18px; color:#0a0a0a;">→</span>
+        </div>
+        <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0 0 16px; letter-spacing:-0.01em;">AI &amp; Innovation</h3>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;">
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>AI workflow automation</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Knowledge management systems</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Large language model applications for analysis</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Digital economy and platform-labour research</li>
+        </ul>
+      </div>
+
+      <div style="background:#f5f5f5; border:1px solid rgba(10,10,10,0.08); border-radius:8px; padding:clamp(24px,3vw,38px);" style-hover="border-color:rgba(204,21,21,0.5); box-shadow:0 18px 40px -28px rgba(10,10,10,0.28);">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+          <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(34px,3.4vw,48px); color:#CC1515; line-height:1;">04</span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:18px; color:#0a0a0a;">→</span>
+        </div>
+        <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0 0 16px; letter-spacing:-0.01em;">Research</h3>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;">
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Big data analysis</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Co-authored peer-reviewed publications</li>
+          <li style="font-size:15px; line-height:1.5; color:#555555; padding-left:18px; position:relative;"><span style="position:absolute; left:0; color:#888888;">·</span>Research design and methodology development</li>
+        </ul>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ HIGHLIGHTED CLIENTS ============ -->
+  <section style="background:#fafafa; padding:clamp(36px,4.5vw,56px) 0; border-top:1px solid rgba(10,10,10,0.06); border-bottom:1px solid rgba(10,10,10,0.06);">
+    <div style="padding:0 clamp(20px,5vw,72px); margin-bottom:clamp(20px,2.4vw,28px);">
+      <div style="display:flex; align-items:center; gap:16px;">
+        <span style="font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.2em; text-transform:uppercase; color:#CC1515; font-weight:500;">Highlighted Clients</span>
+        <span style="flex:1; height:1px; background:rgba(10,10,10,0.10);"></span>
+      </div>
+    </div>
+    <div style="position:relative; overflow:hidden;">
+      <div style="position:absolute; left:0; top:0; bottom:0; width:100px; background:linear-gradient(to right,#ffffff,transparent); z-index:2; pointer-events:none;"></div>
+      <div style="position:absolute; right:0; top:0; bottom:0; width:100px; background:linear-gradient(to left,#ffffff,transparent); z-index:2; pointer-events:none;"></div>
+      <div style="display:flex; width:max-content; animation:marquee 48s linear infinite;" style-hover="animation-play-state:paused;">
+        <div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/coca-cola.png" alt="Coca-Cola" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/duolingo.png" alt="Duolingo" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/fanta.png" alt="Fanta" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/highlands.png" alt="Highlands Coffee" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/omo.png" alt="OMO" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/popeyes.png" alt="Popeyes" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/carlsberg.png" alt="Carlsberg" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/pnj.png" alt="PNJ" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/blackmores.png" alt="Blackmores" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/sanofi.png" alt="Sanofi" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/central-retail.png" alt="Central Retail" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/closeup.png" alt="Close-Up" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/lg.png" alt="LG" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/manulife.png" alt="Manulife" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/spotify.png" alt="Spotify" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/datbike.webp" alt="Dat.Bike" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/buv.png" alt="BUV" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/hoa-phat.webp" alt="Hòa Phát" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/ps.webp" alt="P/S" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/coca-cola.png" alt="Coca-Cola" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/duolingo.png" alt="Duolingo" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/fanta.png" alt="Fanta" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/highlands.png" alt="Highlands Coffee" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/omo.png" alt="OMO" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/popeyes.png" alt="Popeyes" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/carlsberg.png" alt="Carlsberg" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/pnj.png" alt="PNJ" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/blackmores.png" alt="Blackmores" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/sanofi.png" alt="Sanofi" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/central-retail.png" alt="Central Retail" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/closeup.png" alt="Close-Up" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/lg.png" alt="LG" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/manulife.png" alt="Manulife" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/spotify.png" alt="Spotify" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/datbike.webp" alt="Dat.Bike" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/buv.png" alt="BUV" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/hoa-phat.webp" alt="Hòa Phát" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div><div style="flex-shrink:0; padding:12px 32px; display:flex; align-items:center; justify-content:center;"><img src="assets/logos/ps.webp" alt="P/S" style="height:48px; width:auto; max-width:180px; object-fit:contain; display:block; transition:transform 0.25s ease, opacity 0.25s ease; opacity:0.85;" style-hover="opacity:1; transform:scale(1.06);"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SELECTED PERFORMANCE ============ -->
+  <section id="work" style="position:relative; overflow:hidden; background:#efefef; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">PERFORMANCE</div>
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#0a0a0a; margin:0 0 clamp(36px,4vw,56px);">/SELECTED PERFORMANCE</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,1.6vw,22px);">
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">400K+</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Followers / 3 months</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">Duolingo Vietnam</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">Became one of the global Duolingo case studies — invited to HQ to share the approach.</p>
+        <a href="https://www.tiktok.com/@duolingo.vietnam" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">View on TikTok <span>→</span></a>
+      </article>
+
+      <article style="background:#0a0a0a; color:#F2EDE3; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">#1</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:rgba(242,237,227,0.55);">BSI Chart · Oct 2024</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">OMO Campaign</h3>
+        <p style="font-size:14px; line-height:1.5; color:rgba(242,237,227,0.78); margin:0;">Drove 527K mentions and lifted Women's Day sales volume 30%, ranked No.1 on the BSI chart.</p>
+        <a href="https://www.brandsvietnam.com/congdong/topic/344807-phan-tich-chien-dich-cua-omo-dip-20-10-win-in-social-nho-dot-pha-trong-quang-cao" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Read Analysis <span>→</span></a>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">355M+</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Views</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">#WantaFanta</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">A Fanta campaign with large-scale reach across digital platforms.</p>
+        <a href="https://www.youtube.com/watch?v=mpxlmBkLU-o" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Watch on YouTube <span>→</span></a>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">+500K</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Organic Views</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">Popeyes</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">Over 10 hours of "complaints" and 4,900+ shares for the Popeyes Chicken Hotline.</p>
+        <a href="https://www.brandinginasia.com/chicken-hotline-when-life-gives-you-problems-popeyes-gives-you-chicken/" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Read Feature <span>→</span></a>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(34px,3.2vw,46px); line-height:0.9; color:#CC1515;">38M+</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Impressions · 130K+ earned media</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">#Carlsberg</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">5,000+ litres given to people who pronounced "Carzberg" — all 12,000 vouchers gone overnight.</p>
+        <a href="https://www.youtube.com/watch?v=UtIpdToLEuo" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Watch on YouTube →</a>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(28px,2.6vw,38px); line-height:0.95; color:#888888;">Bronze</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Spikes Asia</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">Belgo Beer</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">Awarded Bronze at Spikes Asia and recognized at The Work globally.</p>
+        <div style="display:flex; flex-direction:column; gap:6px; margin-top:auto;">
+          <a href="https://www.lovethework.com/en/work/campaigns/belgo-vending-machine-1490775" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">View on LoveTheWork →</a>
+          <a href="https://www.youtube.com/watch?v=B7J__cNeMEY" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Watch on YouTube →</a>
+        </div>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px;">
+        <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">10M+</span>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Views</span>
+        <h3 style="font-weight:700; font-size:18px; margin:6px 0 0;">PNJ</h3>
+        <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">Developed the PNJ "Quà Tặng Vàng" platform, contributing to a 20% festive-season sales increase.</p>
+        <a href="https://www.youtube.com/watch?v=4cLKXdA1nJE&amp;t=70s" target="_blank" rel="noopener" style="margin-top:auto; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Watch on YouTube →</a>
+      </article>
+
+      <article style="background:#f5f5f5; border-radius:8px; padding:clamp(22px,2.4vw,32px); display:flex; flex-direction:column; gap:12px; min-height:230px; grid-column:span 2;">
+        <div style="display:flex; align-items:flex-start; gap:clamp(20px,3vw,40px); flex-wrap:wrap; height:100%;">
+          <div style="flex:0 0 auto;">
+            <span style="font-family:'Kanit',sans-serif; font-weight:600; font-size:clamp(36px,3.6vw,52px); line-height:0.9; color:#CC1515;">70%</span>
+            <div style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#888888; margin-top:6px;">Ad Recall</div>
+          </div>
+          <div style="flex:1; min-width:200px;">
+            <h3 style="font-weight:700; font-size:18px; margin:0 0 6px;">Highlands Coffee</h3>
+            <p style="font-size:14px; line-height:1.5; color:#555555; margin:0;">After 23 years of growth, Highlands Coffee refreshed its logo around the community-driven message "Highlands Coffee® Is Ours."</p>
+            <a href="https://www.youtube.com/watch?v=aiRqbGJxISg" target="_blank" rel="noopener" style="margin-top:12px; display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515; text-decoration:none;">Watch on YouTube →</a>
+          </div>
+        </div>
+      </article>
+
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ FEATURED CAMPAIGNS ============ -->
+  <section style="position:relative; overflow:hidden; background:#ffffff; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">CAMPAIGNS</div>
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#0a0a0a; margin:0 0 clamp(36px,4vw,56px);">/WORK THAT TRAVELED</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:clamp(10px,1.2vw,16px);">
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/mpxlmBkLU-o/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v1.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.06s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">>
+        <img src="https://img.youtube.com/vi/aiRqbGJxISg/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/highlands.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.12s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/UtIpdToLEuo/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/carlsberg.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.18s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/B7J__cNeMEY/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v2.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.24s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/4cLKXdA1nJE/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v3.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.3s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/rdh7qusFNTg/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v4.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.36s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/NH0Mz6AbXlc/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v5.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.12s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/NH0Mz6AbXlc/hqdefault.jpg" alt="Duolingo Vietnam" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/duolingo.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.48s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/njplpNG6iyM/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v6.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.54s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/UD7jvSVzoC8/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v7.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.6s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/wk_RIzxRqhI/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v8.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.66s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/nBi3W5kBGaM/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/popeyes.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.72s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/z_8boFDbEDI/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v9.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.78s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/oV8Z0BaCepc/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/datbike2.mp4" type="video/mp4">
+        </video>
+      </div>
+
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.84s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/Zp6JAfhfIsE/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v10.mp4" type="video/mp4">
+        </video>
+      </div>
+
+      <div  style="display:block; position:relative; border-radius:10px; overflow:hidden; aspect-ratio:16/9; background:#0a0a0a; cursor:default; transition:transform 0.35s ease, box-shadow 0.35s ease; animation:fadeInUp 0.55s ease both; animation-delay:0.90s;" style-hover="transform:scale(1.025); box-shadow:0 32px 64px -20px rgba(10,10,10,0.42);">
+        <img src="https://img.youtube.com/vi/Szd3oDztccw/hqdefault.jpg" alt="Video thumbnail" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" class="vid-poster">
+        <div style="position:absolute;inset:0;background:rgba(10,10,10,0.18);" class="vid-overlay"></div>
+        <div class="vid-play-btn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div style="width:64px;height:64px;border-radius:50%;background:#CC1515;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 32px rgba(204,21,21,0.5);animation:playPulse 2s ease-in-out infinite;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5,3 19,12 5,21"></polygon></svg>
+          </div>
+        </div>
+        <video playsinline preload="none" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px;display:none;" class="vid-player">
+          <source src="assets/videos/v11.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ TECH ============ -->
+  <section style="position:relative; overflow:hidden; background:#0a0a0a; color:#ffffff; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#ffffff; opacity:0.035; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">AI TECH</div>
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#ffffff; margin:0 0 clamp(36px,4vw,56px);">/AI &amp; TECH</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:clamp(20px,2.4vw,32px);">
+
+      <!-- Agent 1: Operations Analysis -->
+      <a href="https://58e1c940ccf2462c9c54e3c543e27e14.prod.enter.pro" target="_blank" rel="noopener" style="display:flex; flex-direction:column; border-radius:10px; overflow:hidden; border:1px solid rgba(242,237,227,0.12); text-decoration:none; transition:transform 0.3s ease, box-shadow 0.3s ease;" style-hover="transform:translateY(-4px); box-shadow:0 24px 48px -16px rgba(0,0,0,0.6);">
+        <div style="position:relative; overflow:hidden; background:#f8f8f8; aspect-ratio:16/10;">
+          <img src="assets/ai-agent-ops.png" alt="AI Operations Analysis Agent" style="width:100%; height:100%; object-fit:cover; object-position:top; display:block; transition:transform 0.4s ease;" style-hover="transform:scale(1.04);">
+          <div style="position:absolute; top:14px; left:14px; background:#CC1515; color:#fff; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; padding:5px 12px; border-radius:100px;">Live Agent →</div>
+        </div>
+        <div style="padding:clamp(20px,2vw,28px); background:rgba(242,237,227,0.04); flex:1; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e;"></div>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:rgba(242,237,227,0.5);">AI-Powered · Operations</span>
+          </div>
+          <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0; color:#F2EDE3; line-height:1.15;">Operations Analysis Agent</h3>
+          <p style="font-size:14px; line-height:1.6; color:rgba(242,237,227,0.68); margin:0;">Paste any process description — text, CSV, or file — and the agent auto-fills a structured bottleneck analysis, identifies demand rate constraints, and generates optimization recommendations.</p>
+          <div style="margin-top:auto; padding-top:14px; border-top:1px solid rgba(242,237,227,0.1); display:flex; align-items:center; gap:8px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">Try it live</span>
+            <span style="color:#CC1515;">→</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- Agent 2: Chinese Learning -->
+      <a href="https://claude.ai/public/artifacts/b51f981b-b3c6-4389-83c4-c9a18f991d0b" target="_blank" rel="noopener" style="display:flex; flex-direction:column; border-radius:10px; overflow:hidden; border:1px solid rgba(242,237,227,0.12); text-decoration:none; transition:transform 0.3s ease, box-shadow 0.3s ease;" style-hover="transform:translateY(-4px); box-shadow:0 24px 48px -16px rgba(0,0,0,0.6);">
+        <div style="position:relative; overflow:hidden; background:#f5f5f5; aspect-ratio:16/10;">
+          <img src="assets/ai-agent-chinese.png" alt="Chinese Learning Study Hub" style="width:100%; height:100%; object-fit:cover; object-position:top; display:block; transition:transform 0.4s ease;" style-hover="transform:scale(1.04);">
+          <div style="position:absolute; top:14px; left:14px; background:#CC1515; color:#fff; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; padding:5px 12px; border-radius:100px;">Claude Artifact →</div>
+        </div>
+        <div style="padding:clamp(20px,2vw,28px); background:rgba(242,237,227,0.04); flex:1; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e;"></div>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:rgba(242,237,227,0.5);">AI-Powered · Education</span>
+          </div>
+          <h3 style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(20px,1.8vw,26px); margin:0; color:#F2EDE3; line-height:1.15;">Chinese Learning System</h3>
+          <p style="font-size:14px; line-height:1.6; color:rgba(242,237,227,0.68); margin:0;">A knowledge architecture and AI content-generation system purpose-built for Vietnamese learners of Mandarin — adaptive vocabulary cards, grammar breakdowns, and an AI tutor.</p>
+          <div style="margin-top:auto; padding-top:14px; border-top:1px solid rgba(242,237,227,0.1); display:flex; align-items:center; gap:8px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">Open artifact</span>
+            <span style="color:#CC1515;">→</span>
+          </div>
+        </div>
+      </a>
+
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ CONTENT I CREATE ============ -->
+  <section style="position:relative; overflow:hidden; background:#efefef; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">CONTENT</div>
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#0a0a0a; margin:0 0 clamp(36px,4vw,56px);">/CONTENT I CREATE</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,1.6vw,20px);">
+
+      <!-- TikTok personal -->
+      <a href="https://www.tiktok.com/@binpian266" target="_blank" rel="noopener" style="display:flex; flex-direction:column; border-radius:12px; overflow:hidden; text-decoration:none; border:1px solid rgba(10,10,10,0.08); transition:transform 0.3s ease, box-shadow 0.3s ease;" style-hover="transform:translateY(-4px); box-shadow:0 20px 48px -16px rgba(10,10,10,0.16);">
+        <div style="position:relative; aspect-ratio:16/10; overflow:hidden; background:#f0f0f0;">
+          <img src="assets/content-tiktok.png" alt="BinPian TikTok" style="width:100%; height:100%; object-fit:cover; object-position:top; display:block; transition:transform 0.4s ease;" style-hover="transform:scale(1.04);">
+          <div style="position:absolute; top:12px; left:12px; background:#0a0a0a; color:#F2EDE3; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.14em; text-transform:uppercase; padding:4px 12px; border-radius:100px;">TikTok</div>
+        </div>
+        <div style="padding:clamp(18px,1.8vw,24px); background:#fff; flex:1; display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#0a0a0a;">@BinPian</span>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:#CC1515; background:rgba(178,54,39,0.08); padding:4px 10px; border-radius:100px;">Personal</span>
+          </div>
+          <div style="display:flex; gap:20px;">
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">3.6K</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Followers</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">163.8K</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Likes</span>
+            </div>
+          </div>
+          <p style="font-size:13px; line-height:1.55; color:#888888; margin:0;">Student life, cultural content, and international perspectives from PKU Shenzhen.</p>
+          <div style="margin-top:auto; display:flex; align-items:center; gap:6px; padding-top:12px; border-top:1px solid rgba(28,23,20,0.08);">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">View channel →</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- ISU Instagram -->
+      <a href="https://www.instagram.com/phbsisu/" target="_blank" rel="noopener" style="display:flex; flex-direction:column; border-radius:12px; overflow:hidden; text-decoration:none; border:1px solid rgba(10,10,10,0.08); transition:transform 0.3s ease, box-shadow 0.3s ease;" style-hover="transform:translateY(-4px); box-shadow:0 20px 48px -16px rgba(10,10,10,0.16);">
+        <div style="position:relative; aspect-ratio:16/10; overflow:hidden; background:#f0f0f0;">
+          <img src="assets/content-isu.png" alt="PHBS ISU Instagram" style="width:100%; height:100%; object-fit:cover; object-position:top; display:block; transition:transform 0.4s ease;" style-hover="transform:scale(1.04);">
+          <div style="position:absolute; top:12px; left:12px; background:#0a0a0a; color:#F2EDE3; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.14em; text-transform:uppercase; padding:4px 12px; border-radius:100px;">Instagram</div>
+        </div>
+        <div style="padding:clamp(18px,1.8vw,24px); background:#fff; flex:1; display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#0a0a0a;">@phbsisu</span>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:#CC1515; background:rgba(178,54,39,0.08); padding:4px 10px; border-radius:100px;">Media Head</span>
+          </div>
+          <div style="display:flex; gap:20px;">
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">12.2K</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Followers</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">304</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Posts</span>
+            </div>
+          </div>
+          <p style="font-size:13px; line-height:1.55; color:#888888; margin:0;">ISU Media Team Head — international student community content for PKU HSBC Business School.</p>
+          <div style="margin-top:auto; display:flex; align-items:center; gap:6px; padding-top:12px; border-top:1px solid rgba(28,23,20,0.08);">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">View profile →</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- Rednote PKU -->
+      <a href="https://www.rednote.com/user/profile/5b594ffcf7e8b9296b567363?xsec_token=ABxIxUN1_1CQjjTYk_Af6oQBjXJ3agp2AfhcM2opmuJRU=&amp;xsec_source=pc_note" target="_blank" rel="noopener" style="display:flex; flex-direction:column; border-radius:12px; overflow:hidden; text-decoration:none; border:1px solid rgba(10,10,10,0.08); transition:transform 0.3s ease, box-shadow 0.3s ease;" style-hover="transform:translateY(-4px); box-shadow:0 20px 48px -16px rgba(10,10,10,0.16);">
+        <div style="position:relative; aspect-ratio:16/10; overflow:hidden; background:#f0f0f0;">
+          <img src="assets/content-rednote.png" alt="Rednote PKU" style="width:100%; height:100%; object-fit:cover; object-position:top; display:block; transition:transform 0.4s ease;" style-hover="transform:scale(1.04);">
+          <div style="position:absolute; top:12px; left:12px; background:#ff2442; color:#fff; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.14em; text-transform:uppercase; padding:4px 12px; border-radius:100px;">Rednote</div>
+        </div>
+        <div style="padding:clamp(18px,1.8vw,24px); background:#fff; flex:1; display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#0a0a0a;">PKU PHBS ISU</span>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:#CC1515; background:rgba(178,54,39,0.08); padding:4px 10px; border-radius:100px;">Contributor</span>
+          </div>
+          <div style="display:flex; gap:20px;">
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">246</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Followers</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:2px;">
+              <span style="font-family:'Kanit',sans-serif; font-weight:700; font-size:20px; color:#CC1515; line-height:1;">816</span>
+              <span style="font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:#888888;">Likes &amp; Saves</span>
+            </div>
+          </div>
+          <p style="font-size:13px; line-height:1.55; color:#888888; margin:0;">Content contributor for PKU Shenzhen's international student community on Rednote (小红书), Instagram and Facebook.</p>
+          <div style="margin-top:auto; display:flex; align-items:center; gap:6px; padding-top:12px; border-top:1px solid rgba(28,23,20,0.08);">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">View profile →</span>
+          </div>
+        </div>
+      </a>
+
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ ACADEMIA ============ -->
+  <section style="position:relative; overflow:hidden; background:#ffffff; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">ACADEMIC</div>
+    <div style="position:relative; z-index:1;">
+    <div style="position:relative; z-index:1;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:clamp(36px,5vw,80px); align-items:start;">
+      <div>
+        <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; margin:0 0 20px; color:#0a0a0a;">/ACADEMIC</h2>
+        <div style="display:flex; flex-direction:column; gap:10px; padding:24px; background:#0a0a0a; border-radius:10px; max-width:380px;">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:#CC1515;">Current Role</span>
+          <p style="font-size:16px; font-weight:600; color:#F2EDE3; margin:0; line-height:1.4;">Research Assistant</p>
+          <p style="font-size:14px; color:rgba(242,237,227,0.65); margin:0; line-height:1.55;">Currently working as a research assistant, contributing to ongoing academic work on gig labour, business performance, CSR strategy, and AI-enabled organizational systems.</p>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:20px; padding-top:4px;">
+        <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:#888888;">Publications</span>
+
+        <!-- Publication 1 -->
+        <a href="https://journals.sagepub.com/doi/full/10.1177/21582440231216248" target="_blank" rel="noopener" style="display:flex; flex-direction:column; gap:12px; padding:clamp(20px,2vw,28px); background:#fff; border-radius:10px; border:1px solid rgba(10,10,10,0.08); text-decoration:none; transition:transform 0.28s ease, box-shadow 0.28s ease;" style-hover="transform:translateY(-3px); box-shadow:0 16px 40px -12px rgba(10,10,10,0.13);">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="background:#CC1515; color:#F2EDE3; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; padding:4px 10px; border-radius:100px; white-space:nowrap;">SAGE Open · 2023</div>
+          </div>
+          <h3 style="font-size:16px; font-weight:700; color:#0a0a0a; margin:0; line-height:1.4;">Corporate Social Responsibility Strategy Practices, Employee Commitment, Reputation as Sources of Competitive Advantage</h3>
+          <p style="font-size:13px; line-height:1.55; color:#888888; margin:0;">Peer-reviewed, open access. Examines how CSR strategy practices drive employee commitment and build reputational competitive advantage.</p>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">Read paper</span>
+            <span style="color:#CC1515; font-size:13px;">→</span>
+          </div>
+        </a>
+
+        <!-- Publication 2 -->
+        <a href="https://www.inderscienceonline.com/doi/abs/10.1504/IJBPM.2026.153470" target="_blank" rel="noopener" style="display:flex; flex-direction:column; gap:12px; padding:clamp(20px,2vw,28px); background:#fff; border-radius:10px; border:1px solid rgba(10,10,10,0.08); text-decoration:none; transition:transform 0.28s ease, box-shadow 0.28s ease;" style-hover="transform:translateY(-3px); box-shadow:0 16px 40px -12px rgba(10,10,10,0.13);">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="background:#CC1515; color:#F2EDE3; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; padding:4px 10px; border-radius:100px; white-space:nowrap;">IJBPM · 2026</div>
+          </div>
+          <h3 style="font-size:16px; font-weight:700; color:#0a0a0a; margin:0; line-height:1.4;">Business Performance Management — AI &amp; Platform Labour</h3>
+          <p style="font-size:13px; line-height:1.55; color:#888888; margin:0;">Published in the <em>International Journal of Business Performance Management</em>. Explores the intersection of AI systems and labour platform dynamics.</p>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:#CC1515;">Read paper</span>
+            <span style="color:#CC1515; font-size:13px;">→</span>
+          </div>
+        </a>
+
+      </div>
+    </div>
+    </div>
+  </div></section>
+
+  <!-- ============ EXPERIENCE ============ -->
+  <section id="experience" style="position:relative; overflow:hidden; background:#0a0a0a; color:#ffffff; padding:clamp(56px,7vw,112px) clamp(20px,5vw,72px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#ffffff; opacity:0.035; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">EXPERIENCE</div>
+    <div style="position:relative; z-index:1;">
+    <div style="position:relative; z-index:1;">
+    <div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:clamp(40px,5vw,64px);">
+      <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; margin:0; color:#ffffff;">/EXPERIENCE</h2>
+      <span style="font-family:'JetBrains Mono',monospace; font-size:13px; color:rgba(255,255,255,0.45); letter-spacing:0.04em;">4+ years experience</span>
+    </div>
+      <div style="display:flex; flex-direction:column;">
+        <div style="display:grid; grid-template-columns:auto 1fr; gap:clamp(16px,2.5vw,34px); padding:clamp(20px,2.4vw,30px) 0; border-top:1px solid rgba(255,255,255,0.12);">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#CC1515; white-space:nowrap; padding-top:4px;">09/2025 — Present</span>
+          <div>
+            <h3 style="font-weight:700; font-size:clamp(18px,1.6vw,22px); margin:0 0 4px; color:#ffffff;">Master of Enterprise Management</h3>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:rgba(255,255,255,0.45);">Peking University HSBC Business School · Shenzhen</span>
+            <p style="font-size:14px; line-height:1.55; color:rgba(255,255,255,0.6); margin:10px 0 0;">Current GPA 3.6/4.0. (TBU)</p>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:auto 1fr; gap:clamp(16px,2.5vw,34px); padding:clamp(20px,2.4vw,30px) 0; border-top:1px solid rgba(255,255,255,0.12);">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#CC1515; white-space:nowrap; padding-top:4px;">01/2025 — 07/2025</span>
+          <div>
+            <h3 style="font-weight:700; font-size:clamp(18px,1.6vw,22px); margin:0 0 4px; color:#ffffff;">Senior Brand Strategist</h3>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:rgba(255,255,255,0.45);">Ogilvy · WPP Group · Ho Chi Minh City</span>
+            <p style="font-size:14px; line-height:1.55; color:rgba(255,255,255,0.6); margin:10px 0 0;">Advised on positioning, culturally adapted content strategy, and brand quality control across multiple markets.</p>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:auto 1fr; gap:clamp(16px,2.5vw,34px); padding:clamp(20px,2.4vw,30px) 0; border-top:1px solid rgba(255,255,255,0.12);">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#CC1515; white-space:nowrap; padding-top:4px;">06/2021 — 01/2025</span>
+          <div>
+            <h3 style="font-weight:700; font-size:clamp(18px,1.6vw,22px); margin:0 0 4px; color:#ffffff;">Strategic Planner</h3>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:rgba(255,255,255,0.45);">Happiness Saigon · IPG Group · Ho Chi Minh City</span>
+            <p style="font-size:14px; line-height:1.55; color:rgba(255,255,255,0.6); margin:10px 0 0;">Conducted market and user research and developed communication platforms for Datbike and Duolingo.</p>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:auto 1fr; gap:clamp(16px,2.5vw,34px); padding:clamp(20px,2.4vw,30px) 0; border-top:1px solid rgba(255,255,255,0.12); border-bottom:1px solid rgba(255,255,255,0.12);">
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#CC1515; white-space:nowrap; padding-top:4px;">09/2017 — 07/2021</span>
+          <div>
+            <h3 style="font-weight:700; font-size:clamp(18px,1.6vw,22px); margin:0 0 4px; color:#ffffff;">BSc (Hons) Business Management with Marketing</h3>
+            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:rgba(255,255,255,0.45);">University of the West of England · Bristol</span>
+            <p style="font-size:14px; line-height:1.55; color:rgba(255,255,255,0.6); margin:10px 0 0;">Graduated first in a cohort of 108 with First Class Honours and a 4.0/4.0 GPA.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ SKILLS ============ -->
+  <section style="position:relative; overflow:hidden; padding:clamp(56px,6vw,96px) clamp(20px,5vw,72px); background:#0a0a0a; color:#ffffff;">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#ffffff; opacity:0.035; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">SKILLS</div>
+    <div style="position:relative; z-index:1;">
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#ffffff; margin:0 0 clamp(36px,4vw,56px);">/SKILLS</h2>
+
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,1.6vw,20px);">
+
+      <!-- AI Tools category -->
+      <div style="grid-column:span 3; margin-bottom:4px;">
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase; color:rgba(242,237,227,0.38);">AI Tools</span>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+          <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/openai.svg" width="24" height="24" alt="OpenAI" style="display:block; filter:brightness(0) invert(1);">
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">ChatGPT</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">Prompt engineering, content pipelines, research synthesis</div>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+          <svg width="26" height="26" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><g transform="translate(50,50)"><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(0)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(27.7)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(55.4)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(83.1)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(110.8)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(138.5)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(166.2)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(193.8)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(221.5)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(249.2)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(276.9)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(304.6)"></rect><rect x="-5.5" y="-46" width="11" height="38" rx="5.5" fill="#D97757" transform="rotate(332.3)"></rect></g></svg>
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">Claude</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">AI agent building, long-form reasoning, artifact creation</div>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+            <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/googlegemini.svg" width="22" height="22" alt="Gemini" style="display:block; filter:brightness(0) invert(1);">
+          </div>
+          <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+            <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/deepseek.svg" width="22" height="22" alt="Deepseek" style="display:block; filter:brightness(0) invert(1);">
+          </div>
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">Gemini · Deepseek</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">Multimodal analysis, Chinese-language tasks, cross-model workflows</div>
+      </div>
+
+      <!-- Analytics category -->
+      <div style="grid-column:span 3; margin-top:16px; margin-bottom:4px;">
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase; color:rgba(242,237,227,0.38);">Analytics &amp; Presentation</span>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+            <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/ibm.svg" width="22" height="22" alt="SPSS" style="display:block; filter:brightness(0) invert(1);">
+          </div>
+          <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+            <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/r.svg" width="22" height="22" alt="R" style="display:block; filter:brightness(0) invert(1);">
+          </div>
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">SPSS · R</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">Statistical analysis, regression modelling, survey data</div>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+          <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/microsoftexcel.svg" width="24" height="24" alt="Excel" style="display:block; filter:brightness(0) invert(1);">
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">Excel</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">Data modelling, pivot tables, dashboard reporting</div>
+      </div>
+      <div style="background:rgba(242,237,227,0.05); border:1px solid rgba(242,237,227,0.1); border-radius:12px; padding:clamp(20px,2vw,28px); display:flex; flex-direction:column; gap:12px; transition:background 0.25s, border-color 0.25s;" style-hover="background:rgba(232,100,63,0.1); border-color:rgba(204,21,21,0.4);">
+        <div style="width:44px; height:44px; background:rgba(242,237,227,0.08); border-radius:10px; display:flex; align-items:center; justify-content:center;">
+          <img src="https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/microsoftpowerpoint.svg" width="24" height="24" alt="PowerPoint" style="display:block; filter:brightness(0) invert(1);">
+        </div>
+        <div style="font-family:'Kanit',sans-serif; font-weight:700; font-size:clamp(18px,1.6vw,22px); color:#F2EDE3;">PowerPoint</div>
+        <div style="font-size:13px; color:rgba(242,237,227,0.5); line-height:1.5;">Deck storytelling, client-ready strategy presentations</div>
+      </div>
+
+    </div>
+    </div>
+  </div></section>
+
+  <!-- ============ LANGUAGES ============ -->
+  <section style="position:relative; overflow:hidden; padding:clamp(56px,6vw,96px) clamp(20px,5vw,72px); background:#efefef;">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(80px,13vw,190px); color:#0a0a0a; opacity:0.04; white-space:nowrap; pointer-events:none; user-select:none; letter-spacing:-0.03em; z-index:0;">LANGUAGES</div>
+    <div style="position:relative; z-index:1;">
+    <div style="position:relative; z-index:1;">
+    <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,5vw,72px); line-height:1.0; letter-spacing:-0.02em; color:#0a0a0a; margin:0 0 clamp(36px,4vw,56px);">/LANGUAGES</h2>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,1.6vw,20px);">
+
+      <!-- Vietnamese -->
+      <div style="position:relative; background:#0a0a0a; border-radius:12px; padding:clamp(28px,2.8vw,40px); overflow:hidden; display:flex; flex-direction:column; gap:16px;">
+        <div style="font-size:72px; line-height:1; margin-bottom:-4px;">🇻🇳</div>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase; color:#CC1515;">Native</span>
+        <div style="font-family:'Kanit',sans-serif; font-weight:800; font-size:clamp(28px,3vw,44px); color:#F2EDE3; line-height:1;">Vietnamese</div>
+        <div style="font-size:14px; color:rgba(242,237,227,0.55); line-height:1.5; font-style:italic;">Xin chào tôi là Vincent</div>
+        <div style="display:flex; gap:4px; margin-top:4px;">
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+        </div>
+      </div>
+
+      <!-- English -->
+      <div style="position:relative; background:#efefef; border-radius:12px; padding:clamp(28px,2.8vw,40px); overflow:hidden; display:flex; flex-direction:column; gap:16px; border:2px solid rgba(10,10,10,0.09);">
+        <div style="font-size:72px; line-height:1; margin-bottom:-4px;">🇬🇧</div>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase; color:#CC1515;">Fluent</span>
+        <div style="font-family:'Kanit',sans-serif; font-weight:800; font-size:clamp(28px,3vw,44px); color:#0a0a0a; line-height:1;">English</div>
+        <div style="font-size:14px; color:#888888; line-height:1.5; font-style:italic;">Hey, it's Vincent here</div>
+        <div style="display:flex; gap:4px; margin-top:4px;">
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#CC1515; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:rgba(10,10,10,0.11); border-radius:2px;"></div>
+        </div>
+      </div>
+
+      <!-- Chinese -->
+      <div style="position:relative; background:#efefef; border-radius:12px; padding:clamp(28px,2.8vw,40px); overflow:hidden; display:flex; flex-direction:column; gap:16px; border:2px solid rgba(10,10,10,0.09);">
+        <div style="font-size:72px; line-height:1; margin-bottom:-4px;">🇨🇳</div>
+        <span style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.2em; text-transform:uppercase; color:#888888;">Intermediate</span>
+        <div style="font-family:'Kanit',sans-serif; font-weight:800; font-size:clamp(28px,3vw,44px); color:#0a0a0a; line-height:1;">Chinese</div>
+        <div style="font-size:14px; color:#888888; line-height:1.5; font-style:italic;">你好， 我是Vincent</div>
+        <div style="display:flex; gap:4px; margin-top:4px;">
+          <div style="flex:1; height:4px; background:#756B5E; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#756B5E; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:#756B5E; border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:rgba(10,10,10,0.11); border-radius:2px;"></div>
+          <div style="flex:1; height:4px; background:rgba(10,10,10,0.11); border-radius:2px;"></div>
+        </div>
+      </div>
+
+    </div>
+  </div></div></section>
+
+  <!-- ============ CONTACT ============ -->
+  <section id="contact" style="position:relative; overflow:hidden; background:#f5f5f5; padding:clamp(80px,12vh,140px) clamp(20px,5vw,72px) clamp(64px,9vh,100px);">
+    <div style="text-align:center; max-width:820px; margin:0 auto; position:relative; z-index:1;">
+      <div style="display:flex; justify-content:center; margin-bottom:clamp(28px,4vh,44px);">
+        <div style="display:inline-flex; align-items:center; gap:8px; background:#ffffff; border:1px solid rgba(10,10,10,0.12); border-radius:100px; padding:8px 18px; box-shadow:0 2px 8px rgba(10,10,10,0.06);">
+          <div style="width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px rgba(34,197,94,0.7);"></div>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#555; letter-spacing:0.02em;">Available for New Project</span>
+        </div>
+      </div>
+      <h2 style="font-family:'Kanit',sans-serif; font-weight:900; font-size:clamp(36px,6.5vw,96px); line-height:1.0; letter-spacing:-0.03em; margin:0 0 clamp(18px,2.5vh,28px); color:#0a0a0a;">HAVE A PROJECT<br>IN MIND?</h2>
+      <p style="max-width:52ch; font-size:clamp(15px,1.1vw,17px); line-height:1.65; color:#555555; margin:0 auto clamp(32px,4vh,48px);">Together, we can create something that enters culture, earns attention, and moves markets. Let's build something worth noticing.</p>
+      <a href="mailto:2510214039@stu.pku.edu.cn" style="display:inline-flex; align-items:center; gap:8px; background:#0a0a0a; color:#ffffff; font-family:'JetBrains Mono',monospace; font-size:14px; padding:16px 32px; border-radius:100px; text-decoration:none; letter-spacing:0.02em; transition:background 0.2s;" style-hover="background:#333;">Contact Me <span>↗</span></a>
+    </div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:clamp(56px,8vh,88px); padding-top:clamp(32px,4vh,44px); border-top:1px solid rgba(10,10,10,0.10); position:relative; z-index:1;">
+
+      <a href="https://www.tiktok.com/@binpian266" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:8px; padding:10px 18px; background:#ffffff; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em;" style-hover="background:#ebebeb;">TikTok ↗</a>
+      <a href="https://linkedin.com/in/pinhat" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:8px; padding:10px 18px; background:#ffffff; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em;" style-hover="background:#ebebeb;">LinkedIn ↗</a>
+      <a href="mailto:2510214039@stu.pku.edu.cn" style="display:inline-flex; align-items:center; gap:8px; padding:10px 18px; background:#ffffff; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em;" style-hover="background:#ebebeb;">Email ↗</a>
+      <a href="tel:18318721254" style="display:inline-flex; align-items:center; gap:8px; padding:10px 18px; background:#ffffff; border:1px solid rgba(10,10,10,0.12); border-radius:100px; text-decoration:none; color:#0a0a0a; font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.02em;" style-hover="background:#ebebeb;">Phone ↗</a>
+    </div>
+  </section>
+
+  <!-- ============ FOOTER ============ -->
+  <footer style="background:#0a0a0a; color:rgba(255,255,255,0.3); padding:24px clamp(20px,5vw,72px); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+    <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.08em;">© 2026 Vincent Phan</span>
+    <span style="font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.08em;">Strategy · Content · AI · Research</span>
+  </footer>
+
+</div>
+
+</x-dc>
+</body>
+</html>
